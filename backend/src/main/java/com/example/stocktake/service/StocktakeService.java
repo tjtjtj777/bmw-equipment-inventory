@@ -1,12 +1,12 @@
 package com.example.stocktake.service;
 
 import com.example.stocktake.domain.InventoryItem;
-import com.example.stocktake.domain.InventoryRepository;
 import com.example.stocktake.domain.StocktakeOutcome;
 import com.example.stocktake.web.dto.ApiErrorResponse.ItemError;
 import com.example.stocktake.web.dto.StocktakeRequest;
 import com.example.stocktake.web.dto.StocktakeResponse;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,20 +18,21 @@ import java.util.stream.Collectors;
 @Service
 public class StocktakeService {
 
-    private final InventoryRepository inventoryRepository;
+    private final InventoryService inventoryService;
 
-    public StocktakeService(InventoryRepository inventoryRepository) {
-        this.inventoryRepository = inventoryRepository;
+    public StocktakeService(InventoryService inventoryService) {
+        this.inventoryService = inventoryService;
     }
 
+    @Transactional(readOnly = true)
     public StocktakeResponse submit(StocktakeRequest request) {
         if (request == null || request.items() == null || request.items().isEmpty()) {
             throw new StocktakeValidationException(List.of(new ItemError(null, "盘点数据不能为空")));
         }
 
-        List<InventoryItem> inventory = inventoryRepository.findAll();
+        List<InventoryItem> inventory = inventoryService.loadItems();
         Set<String> knownCodes = inventory.stream()
-                .map(InventoryItem::itemCode)
+                .map(InventoryItem::getItemCode)
                 .collect(Collectors.toSet());
 
         Map<String, Integer> countedByCode = new LinkedHashMap<>();
@@ -60,21 +61,21 @@ public class StocktakeService {
 
         List<StocktakeResponse.Result> results = new ArrayList<>();
         for (InventoryItem item : inventory) {
-            Integer counted = countedByCode.get(item.itemCode());
+            Integer counted = countedByCode.get(item.getItemCode());
             if (counted == null) {
-                errors.add(new ItemError(item.itemCode(), "未填写实盘数量"));
+                errors.add(new ItemError(item.getItemCode(), "未填写实盘数量"));
                 continue;
             }
             if (counted < 0) {
-                errors.add(new ItemError(item.itemCode(), "实盘数量不能为负数"));
+                errors.add(new ItemError(item.getItemCode(), "实盘数量不能为负数"));
                 continue;
             }
-            int difference = counted - item.systemQuantity();
+            int difference = counted - item.getSystemQuantity();
             StocktakeOutcome outcome = StocktakeOutcome.fromDifference(difference);
             results.add(new StocktakeResponse.Result(
-                    item.itemCode(),
-                    item.itemName(),
-                    item.systemQuantity(),
+                    item.getItemCode(),
+                    item.getItemName(),
+                    item.getSystemQuantity(),
                     counted,
                     difference,
                     outcome,
@@ -84,6 +85,6 @@ public class StocktakeService {
         if (!errors.isEmpty()) {
             throw new StocktakeValidationException(errors);
         }
-        return new StocktakeResponse(InventoryRepository.AREA_NAME, results);
+        return new StocktakeResponse(InventoryService.areaNameOf(inventory), results);
     }
 }

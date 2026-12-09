@@ -1,20 +1,37 @@
 package com.example.stocktake.service;
 
-import com.example.stocktake.domain.InventoryRepository;
+import com.example.stocktake.domain.InventoryItem;
+import com.example.stocktake.domain.InventoryItemRepository;
+import com.example.stocktake.domain.StorageArea;
 import com.example.stocktake.domain.StocktakeOutcome;
 import com.example.stocktake.web.dto.ApiErrorResponse.ItemError;
 import com.example.stocktake.web.dto.StocktakeRequest;
 import com.example.stocktake.web.dto.StocktakeResponse;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class StocktakeServiceTest {
 
-    private final StocktakeService service = new StocktakeService(new InventoryRepository());
+    private final InventoryItemRepository inventoryItemRepository = mock(InventoryItemRepository.class);
+
+    private StocktakeService service;
+
+    @BeforeEach
+    void setUp() {
+        StorageArea area = new StorageArea("器具暂存区");
+        when(inventoryItemRepository.findAllWithArea()).thenReturn(List.of(
+                new InventoryItem(area, "BIN-001", "小型周转箱", 100),
+                new InventoryItem(area, "BIN-002", "标准托盘", 40),
+                new InventoryItem(area, "BIN-003", "可折叠容器", 0)));
+        service = new StocktakeService(new InventoryService(inventoryItemRepository));
+    }
 
     private static StocktakeRequest request(Integer bin1, Integer bin2, Integer bin3) {
         return new StocktakeRequest(List.of(
